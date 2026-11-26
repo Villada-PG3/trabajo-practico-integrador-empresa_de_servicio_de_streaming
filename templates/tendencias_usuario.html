@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Tendencias de {{ perfil_activo.nombre }} - Streaming{% endblock %}
+
+{% block content %}
+<div class="container py-4 text-white">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+      <h1 class="fw-bold mb-1">Tendencias por usuario</h1>
+      <p class="text-secondary mb-0">
+        Perfil evaluado: <strong class="text-white">{{ perfil_activo.nombre }}</strong>
+        ({{ perfil_activo.tipo_perfil.nombre }})
+      </p>
+    </div>
+    <a href="{% url 'home' %}" class="btn btn-outline-light">Volver al inicio</a>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="bg-dark p-3 rounded border border-secondary h-100">
+        <div class="text-secondary small">Tiempo reproducido</div>
+        <div class="fs-3 fw-bold">{{ total_minutos }} min</div>
+        <div class="small text-secondary">{{ total_reproducciones }} registros · {{ titulos_vistos_count }} títulos</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="bg-dark p-3 rounded border border-secondary h-100">
+        <div class="text-secondary small">Categoría principal</div>
+        <div class="fs-4 fw-bold text-danger">{{ categoria_top }}</div>
+        <div class="small text-secondary">Mayor afinidad del perfil</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="bg-dark p-3 rounded border border-secondary h-100">
+        <div class="text-secondary small">Franja horaria pico</div>
+        <div class="fs-5 fw-bold">{{ franja_top }}</div>
+        <div class="small text-secondary">Momento de mayor uso</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="bg-dark p-3 rounded border border-secondary h-100">
+        <div class="text-secondary small">Promedio / Mi lista</div>
+        <div class="fs-4 fw-bold">
+          {% if promedio_estrellas %}{{ promedio_estrellas }} ★{% else %}—{% endif %}
+        </div>
+        <div class="small text-secondary">{{ en_mi_lista_count }} títulos en Mi Lista</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="bg-dark p-4 rounded border border-secondary h-100">
+        <h5 class="fw-bold mb-3">Consumo por categoría</h5>
+        <canvas id="graficoCategorias"></canvas>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="bg-dark p-4 rounded border border-secondary h-100">
+        <h5 class="fw-bold mb-3">Actividad por franja horaria</h5>
+        <canvas id="graficoFranjas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-dark p-4 rounded border border-secondary">
+    <h4 class="fw-bold mb-3">Criterios para decisiones de negocio y producto</h4>
+    <div class="row g-3">
+      {% for item in insights %}
+        <div class="col-md-6">
+          <div class="p-3 rounded bg-black border border-secondary h-100">
+            <div class="fw-bold text-danger mb-1">{{ item.eje }}</div>
+            <p class="mb-0 text-light small">{{ item.decision }}</p>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const catLabels = {{ categorias_labels_json|safe }};
+  const catData = {{ categorias_data_json|safe }};
+  const franjaLabels = {{ franjas_labels_json|safe }};
+  const franjaData = {{ franjas_data_json|safe }};
+
+  new Chart(document.getElementById('graficoCategorias'), {
+    type: 'bar',
+    data: {
+      labels: catLabels.length ? catLabels : ['Sin datos'],
+      datasets: [{
+        label: 'Reproducciones',
+        data: catData.length ? catData : [0],
+        backgroundColor: '#e50914'
+      }]
+    },
+    options: { plugins: { legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById('graficoFranjas'), {
+    type: 'line',
+    data: {
+      labels: franjaLabels,
+      datasets: [{
+        label: 'Eventos de visualización',
+        data: franjaData,
+        borderColor: '#10b981',
+        backgroundColor: '#10b981',
+        tension: 0.3
+      }]
+    },
+    options: { plugins: { legend: { display: false } } }
+  });
+</script>
+{% endblock %}

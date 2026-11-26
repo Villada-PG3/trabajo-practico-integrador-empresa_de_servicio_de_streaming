@@ -2573,3 +2573,132 @@ def reproductor(request, contenido_id):
         progreso.save()
 
         return JsonResponse({"guardado": True})
+
+
+@login_required
+@never_cache
+def tendencias_usuario_view(request):
+    perfil_activo = get_active_profile(request)
+    if perfil_activo is None:
+        return redirect('perfiles')
+
+    visualizaciones = list(
+        PerfilContenido.objects.filter(perfil=perfil_activo)
+        .select_related(
+            'contenido__titulo__tipo_titulo',
+            'video__calidad',
+            'video__idioma_contenido__idioma',
+        )
+        .prefetch_related('contenido__titulo__titulo_categorias__categoria')
+        .order_by('-ultima_visualizacion', '-pk')
+    )
+
+    total_segundos = sum(max(0, v.segundos_vistos or 0) for v in visualizaciones)
+    total_minutos = round(total_segundos / 60, 1)
+    titulos_vistos_ids = {v.contenido.titulo_id for v in visualizaciones}
+
+    # Conteo por categoría (género)
+    conteo_categorias = {}
+    segundos_por_categoria = {}
+    for v in visualizaciones:
+        segs = max(0, v.segundos_vistos or 0)
+        for rel in v.contenido.titulo.titulo_categorias.all():
+            nombre_cat = rel.categoria.nombre
+            conteo_categorias[nombre_cat] = conteo_categorias.get(nombre_cat, 0) + 1
+            segundos_por_categoria[nombre_cat] = segundos_por_categoria.get(nombre_cat, 0) + segs
+
+    categorias_ordenadas = sorted(
+        conteo_categorias.items(),
+        key=lambda item: (-item[1], item[0].casefold()),
+    )
+    categoria_top = categorias_ordenadas[0][0] if categorias_ordenadas else 'Sin datos aún'
+
+    # Conteo por tipo de título (Serie vs Película) y franja horaria
+    conteo_tipos = {}
+    franjas = {'Mañana (06-12h)': 0, 'Tarde (12-18h)': 0, 'Noche (18-24h)': 0, 'Madrugada (00-06h)': 0}
+    for v in visualizaciones:
+        tipo_nombre = v.contenido.titulo.tipo_titulo.nombre
+        conteo_tipos[tipo_nombre] = conteo_tipos.get(tipo_nombre, 0) + 1
+
+        hora_local = timezone.localtime(v.ultima_visualizacion).hour
+        if 6 <= hora_local < 12:
+            franjas['Mañana (06-12h)'] += 1
+        elif 12 <= hora_local < 18:
+            franjas['Tarde (12-18h)'] += 1
+        elif 18 <= hora_local < 24:
+            franjas['Noche (18-24h)'] += 1
+        else:
+            franjas['Madrugada (00-06h)'] += 1
+
+    franja_top = max(franjas.items(), key=lambda item: item[1])[0] if visualizaciones else 'Sin datos'
+
+    # Calificaciones y Mi lista del perfil
+    calificaciones_perfil = list(
+        PerfilTitulo.objects.filter(perfil=perfil_activo, calificacion__isnull=False)
+        .select_related('calificacion')
+    )
+    promedio_estrellas = (
+        round(
+            sum(float(pt.calificacion.estrellas) for pt in calificaciones_perfil)
+            / len(calificaciones_perfil),
+            1,
+        )
+        if calificaciones_perfil else None
+    )
+    en_mi_lista_count = Porver.objects.filter(
+        perfil_titulo__perfil=perfil_activo,
+        fecha_eliminado__isnull=True,
+    ).count()
+
+    # Decisiones de negocio derivadas del comportamiento del perfil
+    insights = []
+    if categorias_ordenadas:
+        insights.append({
+            'eje': 'Nuevas series y catálogo',
+            'decision': (
+                f"Priorizar adquisición o producción de nuevas series y títulos de "
+                f"'{categoria_top}', donde este perfil concentra mayor actividad."
+            ),
+        })
+    if visualizaciones:
+        insights.append({
+            'eje': 'Contenido a publicar',
+            'decision': (
+                f"Programar lanzamientos y destacados con foco en {franja_top}, "
+                f"alineado con los momentos de mayor consumo del perfil."
+            ),
+        })
+    insights.append({
+        'eje': 'Costos e infraestructura',
+        'decision': (
+            f"Ajustar capacidad de streaming y CDN en {franja_top}, y optimizar "
+            "calidades/transcodificación según el plan y tiempo real reproducido."
+        ),
+    })
+    insights.append({
+        'eje': 'Mejoras en la app',
+        'decision': (
+            "Mejorar recomendaciones personalizadas y continuidad ('Seguir viendo') "
+            f"para los {len(titulos_vistos_ids)} títulos explorados y "
+            f"{en_mi_lista_count} guardados en Mi Lista."
+        ),
+    })
+
+    return render(request, 'tendencias_usuario.html', {
+        'perfil_activo': perfil_activo,
+        'total_reproducciones': len(visualizaciones),
+        'total_minutos': total_minutos,
+        'titulos_vistos_count': len(titulos_vistos_ids),
+        'categoria_top': categoria_top,
+        'franja_top': franja_top,
+        'promedio_estrellas': promedio_estrellas,
+        'en_mi_lista_count': en_mi_lista_count,
+        'categorias_labels_json': [nombre for nombre, _ in categorias_ordenadas],
+        'categorias_data_json': [cantidad for _, cantidad in categorias_ordenadas],
+        'tipos_labels_json': list(conteo_tipos.keys()),
+        'tipos_data_json': list(conteo_tipos.values()),
+        'franjas_labels_json': list(franjas.keys()),
+        'franjas_data_json': list(franjas.values()),
+        'insights': insights,
+        'pagina_tendencias': True,
+    })

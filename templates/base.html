@@ -613,6 +613,11 @@
                                 <a class="nav-link{% if pagina_categorias or filtro_categoria_id %} active{% endif %}"
                                    href="{% url 'categorias' %}">Categorías</a>
                             </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link{% if pagina_tendencias %} active{% endif %}"
+                                    href="{% url 'tendencias_usuario' %}">Tendencias</a>
+                            </li>
                         </ul>
 
                         <div class="d-flex align-items-center gap-3">
